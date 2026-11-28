@@ -48,7 +48,7 @@ CREATE TABLE telco_raw (
 );
 SELECT COUNT(*) FROM telco_raw;   -- 7043
 ```
-Result: **7,043 rows** imported. ![Import count](images/import_count.png)
+Result: **7,043 rows** imported. ![TOTAL_ COUNT OF CHURN](Total_COUNT OF CHURN.png)
 
 ### 2. Check for NULL and blank values
 Blank text is not NULL in MySQL, so I tested for both NULL and empty values in every column.
@@ -71,7 +71,7 @@ All 11 customers have **tenure = 0** and **Churn = No**: they are brand-new cust
 SELECT customerID, COUNT(*) AS occurrences
 FROM telco_raw GROUP BY customerID HAVING COUNT(*) > 1;
 ```
-Result: **0 rows**, so every customerID is unique. ![Duplicates](images/duplicates_check.png)
+Result: **0 rows**, so every customerID is unique. ![Duplicates](images/ZERO DEUPLICATE_ROWS.png)
 
 ### 5. Build the clean table
 In one `CREATE TABLE ... AS SELECT` statement I:
@@ -125,16 +125,21 @@ Every query uses `SELECT`, `COUNT`, `SUM`, `ROUND`, aliases (`AS`), `GROUP BY` a
 SELECT COUNT(*) AS total_customers,
        SUM(Churn = 'Yes') AS churned_customers,
        SUM(Churn = 'No') AS retained_customers,
-       ROUND(SUM(Churn = 'Yes') * 100.0 / COUNT(*), 2) AS churn_rate_pct
+       ROUND(SUM(Churn = 'Yes') * 100.0 / COUNT(*), 2) AS churn_rate_pct,
+       ROUND(SUM(Churn = 'No') * 100.0 / COUNT(*), 2) AS retention_rate_pct
 FROM telco_clean;
 ```
-**Result:** total customers = 7,043; churned = **[__]**; retained = **[__]**; churn rate = **[__]%**.
+**Result:** total customers = 7,043; churned = **1,869**; retained = **5,174**; churn rate = **26.54%**, retention rate = **73.46%**
+**Insight:** About 1 in every 4 Customers left the Company, Which is a significant revenue risk. The Section below show which customer groups are driving this.
 
 **Churn by group (pattern used for every variable)**
 ```sql
 SELECT Contract, COUNT(*) AS customers, SUM(Churn = 'Yes') AS churned,
-       ROUND(SUM(Churn = 'Yes') * 100.0 / COUNT(*), 2) AS churn_rate_pct
-FROM telco_clean GROUP BY Contract ORDER BY churn_rate_pct DESC;
+       SUM(Churn = 'No') AS retained,
+       ROUND(SUM(Churn = 'Yes') * 100.0 / COUNT(*), 2) AS churn_rate_pct,
+       ROUND(SUM(Churn = 'No') * 100.0 / COUNT(*), 2) AS churn_rate_pct,
+FROM telco_clean
+GROUP BY Contract;
 ```
 The same query was run for Gender, SeniorCitizen, Partner, Dependents, Tenure_Group, PaperlessBilling, PaymentMethod, PhoneService, MultipleLines, InternetService, OnlineSecurity, OnlineBackup, DeviceProtection, TechSupport, StreamingTV and StreamingMovies (see `telco_churn.sql`).
 
@@ -145,40 +150,52 @@ SELECT Churn, COUNT(*) AS customers,
        ROUND(AVG(Tenure), 1) AS avg_tenure_months
 FROM telco_clean GROUP BY Churn;
 ```
-**Result:** retained customers pay **[__]** per month on average; churned customers pay **[__]**. Churned customers stay on average **[__]** months vs **[__]** for retained customers.
-
----
+**Result:** retained customers pay **61.27** per month on average; churned customers pay **74.44**. Churned customers stay on average **18.0** months vs **37.6** for retained customers.
+**Insight:** Churned customers pay about 13.17 (roughly 21%) more per month than retained customers, and they stay about half as long. Customers who leave tend to be newer and on higher monthly bills, so price may be a factor.
 
 ## Data Representation & Insights (Excel)
 
 ### Demographics
-![Demographics charts](images/demographics.png)
-- **Gender:** [e.g. churn is almost the same for males ([__]%) and females ([__]%), so gender is not a strong driver.]
-- **Senior citizens:** [__]% of senior citizens churn vs [__]% of non-seniors.
-- **Partner / Dependents:** customers without a partner churn at [__]% vs [__]% with one; customers without dependents churn at [__]% vs [__]% with them.
+![Partner Churn](DEMOGRAPHICS_PARTNER.PNG)
+![Gender Churn](DEMOGRAPHICS_Gender.PNG)
+![Dependents Churn](DEMOGRAPHICS_DEPENDENTS.PNG)
+![SeniorCitizen Churn](DEMOGRAPHICS_SENIORCITIZEN.PNG)
+- **Gender:** churn is almost the same for males (26.16%) and females (26.92%), so gender is not a strong driver.
+- **Senior citizens:** 41.68% of senior citizens churn vs 23.61% of non-seniors, almost double the rate.
+- **Partner / Dependents:** customers without a partner churn at 32.96% vs 19.66% with one; customers without dependents churn at 31.28% vs 15.45% with them. Customers with a household tie are more likely to stay.
 
 ### Customer Account
-![Customer account charts](images/customer_account.png)
-- **Tenure:** Short-tenure (0-12 months) customers churn the most at [__]%, compared with [__]% for Intermediate and [__]% for Long.
-- **Contract:** Monthly contracts churn at [__]%, Annual at [__]%, Biennial at [__]%.
-- **Paperless billing:** [__]% churn with paperless billing vs [__]% without.
-- **Payment method:** [__] has the highest churn ([__]%); [__] has the lowest ([__]%).
+![Tenure Group CHURN](DEMOGRAPHICS_TENURE_GROUP.png)
+![Contract CHURN](CONTRACT_COUNT.PNG.jpg)
+![Paperless Billing CHURN](DEMOGRAPHICS_PAPERLESS BILLING.png)
+![Payment Method CHURN](DEMOGRAPHICS_paymentmethod.png)
+- **Tenure:** Short-tenure (0-12 months) customers churn the most at 47.44%, compared with 28.71% for Intermediate and 14.04% for Long.Almost half of new customers leave in the first year.
+- **Contract:** Monthly contracts churn at 42.71%, Annual at 11.27%, Biennial at 2.83%. Of the 1,869 churned customers, 1,655 were on monthly contracts.
+- **Paperless billing:** 33.57% churn with paperless billing vs 16.33% without.
+- **Payment method:** Electronic check has the highest churn (45.29%); credit card(automatic) has the lowest (15.24%).
 
 ### Services
-![Services charts](images/services.png)
-- **Internet service:** Fiber optic customers churn at [__]%, DSL at [__]%, and customers with no internet at [__]%.
-- **Online security and tech support:** customers **without** these services churn at [__]% and [__]%, versus [__]% and [__]% for customers who have them.
-- **Streaming and phone services:** [short observation, e.g. streaming TV/movies have little effect on churn].
+![Internet Services Churn](Services_InternetServices.png)
+![OnlineBackup Churn](Services_OnlineBackup.png)
+![Device Protection Churn](Services_DeviceProtection.png)
+![Streaming Movies Churn](Services_StreamingMovies.png)
+![Online Security Churn](Services_onlinesecurity.png)
+![TechSupport Churn](Services_TechSupport.png)
+![StreamingTV Churn](Services_StreamingTV.PNG)
+- **Internet service:** Fiber optic customers churn at 41.89%, DSL at 18.96%, and customers with no internet at 7.40%.
+- **Online security and tech support:** customers **without** these services churn at 41.77%, and 41.64%, versus 14.61% and 15.17% for customers who have them.
+- **Streaming and phone services and multiplelines:** Differences are small (about 25% to 34% churn in every group), so these are strong drivers of churn. 
 
 ---
 
 ## Recommendations
-1. **Focus on new customers (first 12 months).** Offer onboarding calls, welcome discounts or loyalty rewards, because Short-tenure customers churn the most.
-2. **Move monthly customers onto annual or two-year contracts** with a discount or perk, since longer contracts have much lower churn.
-3. **Bundle online security and tech support** free for a trial period or at a discount, as customers without them churn more.
-4. **Review fiber optic service quality and pricing,** since fiber customers churn more than DSL customers.
-5. **Encourage automatic payment methods** (bank transfer / card) over the payment method with the highest churn.
-6. **Target senior citizens** with simpler plans and dedicated support.
+1. **Focus on new customers (first 12 months).** Offer onboarding calls, welcome discounts or loyalty rewards, because Short-tenure customers churn the most(47.44%, vs 14.04% for long-tenure customers).
+2. **Move monthly customers onto annual or two-year contracts** with a discount or perk. Monthly contracts churn at 42.71% vs 11.27% (annual) and 2.83% (biennial), and 1655 of the 1,869 churned customers were on monthly contracts.
+3. **Bundle online security and tech support** free for a trial period or at a discount. Customers without them churn at about 41.7%, vs about 14.6% to 15.2% for customers who have them.
+4. **Review fiber optic service quality and pricing,** since fiber customers churn ar 41.89% vs 18.96% for DSL.
+5. **Encourage automatic payment methods** (bank transfer / card) over the electronic check,which has the highest churn at 45.29% (the lowest is credit card at 15.24%).
+6. **Target senior citizens and customers without partners or dependents** with simpler plans and dedicated support. Senior churn at 41.68% 23.61% for non-seniors.
+7. **Review pricing for new customers.**Churned customers pay more per month on average (74.44 vs 61.27) and stay about half as long (18.0 vs 37.6 months).
 
 ## Dashboard
 ![Dashboard](images/dashboard.png)
@@ -186,4 +203,4 @@ FROM telco_clean GROUP BY Churn;
 The one-page dashboard in `Telco_Churn_Analysis.xlsx` covers Demographics, Customer Account and Services, with headline figures for total customers, churned customers, churn rate and average monthly charges.
 
 ## Conclusion
-Churn is driven mainly by **customer account factors** (short tenure and monthly contracts) and by **missing support services** (no online security or tech support). Demographics such as gender matter little. Retention efforts should focus on new and month-to-month customers, and on bundling protective services, to reduce churn and protect revenue.
+Out of 7,043 customers, 1,869 churned, an overall churn rate of 26.54%. Churn is driven mainly by **customer account factors** (short tenure, monthly contracts, electronic check payment, paperless billing) and by **missing support services** (no Online security or Tech Support), and it is highest for fiber optic customers and senior citizens. Churned customers also pay more per month (74.44 vs 61.27) and stay about half as long ( 18.0 vs 37.6 months). Gender and basic phone or streaming services matter little. Retentions efforts should focus on new and month-to-month customers, on building protective services, ans on encouraging automatic payments to reduce churn and protect revenue.
